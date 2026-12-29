@@ -53,19 +53,19 @@ jobs:
           ls -la "$RUNNER_TEMP/data.dbr"
           shasum -a 256 "$RUNNER_TEMP/data.dbr"
           "$PY" - "$RUNNER_TEMP/data.dbr" <<'PY'
-import sys, uuid
-sys.path.insert(0, 'drivers/DarwinBoot/Test')
-import packed_ramdisk
-data = open(sys.argv[1],'rb').read()
-_, extents = packed_ramdisk.regions(data)
-ids = set()
-for _, block in extents:
-    for at in range(0, len(block), 4096):
-        b = block[at:at+4096]
-        if b[32:36] == b'APSB':
-            ids.add(str(uuid.UUID(bytes=bytes(b[240:256]))).upper())
-print('logical', len(data), 'extents', len(extents), 'uuids', sorted(ids))
-PY
+          import sys, uuid
+          sys.path.insert(0, 'drivers/DarwinBoot/Test')
+          import packed_ramdisk
+          data = open(sys.argv[1],'rb').read()
+          _, extents = packed_ramdisk.regions(data)
+          ids = set()
+          for _, block in extents:
+              for at in range(0, len(block), 4096):
+                  b = block[at:at+4096]
+                  if b[32:36] == b'APSB':
+                      ids.add(str(uuid.UUID(bytes=bytes(b[240:256]))).upper())
+          print('logical', len(data), 'extents', len(extents), 'uuids', sorted(ids))
+          PY
       - name: upload
         uses: actions/upload-artifact@v4
         with:
