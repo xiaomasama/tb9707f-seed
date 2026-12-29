@@ -12,6 +12,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 90
     steps:
+      - name: setup python
+        run: |
+          set -euo pipefail
+          brew install python@3.12
+          PY="$(brew --prefix python@3.12)/bin/python3.12"
+          "$PY" --version
+          echo "PY=$PY" >> "$GITHUB_ENV"
       - name: checkout unixnu and device
         run: |
           set -euo pipefail
@@ -29,34 +36,36 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/work/UniXNU"
           URL="https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
-          python3 ./unixnu ipsw fetch OS -D ../UniXNU-tb9707f --ipsw "$URL"
-          find out/ipsw -type f -printf '%p %s\n'
+          "$PY" ./unixnu ipsw fetch OS -D ../UniXNU-tb9707f --ipsw "$URL"
+          find out/ipsw -type f -exec ls -la {} \;
           df -h /
       - name: make seed
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/work/UniXNU"
           DMG=$(find out/ipsw -name '044-76040-038.dmg' | head -1)
+          echo "DMG=$DMG"
           mkdir -p "$RUNNER_TEMP/mnt"
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mnt" "$DMG"
-          sudo python3 scripts/make-data-seed.py "$RUNNER_TEMP/mnt" "$RUNNER_TEMP/data.dbr" --gib "${{ inputs.gib }}" --build 21H461 --skip-setup
+          ls "$RUNNER_TEMP/mnt" | head
+          sudo "$PY" scripts/make-data-seed.py "$RUNNER_TEMP/mnt" "$RUNNER_TEMP/data.dbr" --gib "${{ inputs.gib }}" --build 21H461 --skip-setup
           hdiutil detach "$RUNNER_TEMP/mnt" || true
           ls -la "$RUNNER_TEMP/data.dbr"
           shasum -a 256 "$RUNNER_TEMP/data.dbr"
-          python3 - "$RUNNER_TEMP/data.dbr" <<'PY'
-          import sys, uuid, importlib.util
-          sys.path.insert(0, 'drivers/DarwinBoot/Test')
-          import packed_ramdisk
-          data = open(sys.argv[1],'rb').read()
-          _, extents = packed_ramdisk.regions(data)
-          ids = set()
-          for _, block in extents:
-              for at in range(0, len(block), 4096):
-                  b = block[at:at+4096]
-                  if b[32:36] == b'APSB':
-                      ids.add(str(uuid.UUID(bytes=bytes(b[240:256]))).upper())
-          print('logical', len(data), 'extents', len(extents), 'uuids', sorted(ids))
-          PY
+          "$PY" - "$RUNNER_TEMP/data.dbr" <<'PY'
+import sys, uuid
+sys.path.insert(0, 'drivers/DarwinBoot/Test')
+import packed_ramdisk
+data = open(sys.argv[1],'rb').read()
+_, extents = packed_ramdisk.regions(data)
+ids = set()
+for _, block in extents:
+    for at in range(0, len(block), 4096):
+        b = block[at:at+4096]
+        if b[32:36] == b'APSB':
+            ids.add(str(uuid.UUID(bytes=bytes(b[240:256]))).upper())
+print('logical', len(data), 'extents', len(extents), 'uuids', sorted(ids))
+PY
       - name: upload
         uses: actions/upload-artifact@v4
         with:
